@@ -15,8 +15,13 @@
    ║  script.google.com is always bypassed — never cached.            ║
    ╚═══════════════════════════════════════════════════════════════════╝ */
 
-const SW_VERSION  = 'v45.0-1';
-const CACHE_NAME  = 'family-bank-' + SW_VERSION;
+const SW_VERSION  = 'v45.0-2';
+// v45.0-2 — caches are named per app folder. Bank, Cutesy Town, Emberlight and the other bank copies
+// share one web address (dmike1379.github.io), so this worker must only ever delete its OWN caches.
+const CACHE_PREFIX = 'family-bank:' + new URL(self.registration.scope).pathname + ':';
+const CACHE_NAME  = CACHE_PREFIX + SW_VERSION;
+// Ours = this folder's caches, plus the old unscoped 'family-bank-v...' names used before v45.0-2.
+const isOwnCache = k => k.startsWith(CACHE_PREFIX) || /^family-bank-v/.test(k);
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -39,11 +44,11 @@ self.addEventListener('install', e => {
   );
 });
 
-// ── Activate: nuke old caches ─────────────────────────────────────
+// ── Activate: delete this app's old caches only ─────────────────────────────────────
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => isOwnCache(k) && k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -121,7 +126,7 @@ function handleVersionCheck(req) {
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'CLEAR_CACHE_AND_RELOAD') {
     caches.keys()
-      .then(keys => Promise.all(keys.map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(isOwnCache).map(k => caches.delete(k))))
       .then(() => self.clients.matchAll())
       .then(clients => clients.forEach(c => c.navigate(c.url)));
   }
